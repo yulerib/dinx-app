@@ -49,7 +49,7 @@ export function GapCheckerModal() {
 
       try {
         const [categorias, registros] = await Promise.all([
-          gastosDiariosService.fetchCategorias(),
+          gastosDiariosService.fetchCategorias(mesAno),
           gastosDiariosService.fetchRegistrosDoMes(mesAno)
         ]);
 

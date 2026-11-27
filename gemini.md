@@ -36,6 +36,16 @@ A fonte da verdade será o **Supabase**.
 - `id` (UUID)
 - `nome` (String): Ex: Alimentação, Transporte.
 - `limite_mensal` (Number): Orçamento mensal para a categoria. (Cálculo diário = limite_mensal / 31).
+- `mes_ano_inicio` (String): Formato YYYY-MM. Mês a partir do qual a categoria passa a valer.
+- `mes_ano_fim` (String): Formato YYYY-MM. Último mês de vigência quando excluída posteriormente (opcional).
+
+**Tabela: `Categorias_Diarias_Historico`**
+- `id` (UUID)
+- `id_categoria` (UUID REFERENCES Categorias_Diarias)
+- `mes_ano_inicio` (String): Formato YYYY-MM. Mês a partir do qual os valores editados (`nome` e `limite_mensal`) passam a valer.
+- `nome` (String)
+- `limite_mensal` (Number)
+- *Regra*: Criação, edição e exclusão de categorias valem apenas a partir do mês em que foram realizadas para frente, sem alterar projeções ou valores de meses anteriores.
 
 **Tabela: `Registros_Diarios`**
 - `id_registro` (UUID)

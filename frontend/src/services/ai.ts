@@ -362,9 +362,9 @@ export async function executeAiTool(name: string, args: any) {
       case "editarGastoFixo": return await gastosFixosService.updateGastoFixo(args.id, args.nome, args.valor_previsto, args.dia_pagamento_previsto || 10);
       case "apagarGastoFixo": await gastosFixosService.deleteGastoFixo(args.id, args.a_partir_de_mes_ano || defaultMesAno); return { success: true };
       case "pagarGastoFixo": return await gastosFixosService.upsertRegistro(args.id, args.mes_ano, args.valor_real);
-      case "adicionarCategoriaDiaria": return await gastosDiariosService.addCategoria(args.nome, args.limite_mensal);
-      case "editarCategoriaDiaria": return await gastosDiariosService.updateCategoria(args.id, args.nome, args.limite_mensal);
-      case "apagarCategoriaDiaria": await gastosDiariosService.deleteCategoria(args.id); return { success: true };
+      case "adicionarCategoriaDiaria": return await gastosDiariosService.addCategoria(args.nome, args.limite_mensal, args.a_partir_de_mes_ano || defaultMesAno);
+      case "editarCategoriaDiaria": return await gastosDiariosService.updateCategoria(args.id, args.nome, args.limite_mensal, args.a_partir_de_mes_ano || defaultMesAno);
+      case "apagarCategoriaDiaria": await gastosDiariosService.deleteCategoria(args.id, args.a_partir_de_mes_ano || defaultMesAno); return { success: true };
       case "lancarGastoDiario": return await gastosDiariosService.addRegistroDiario(args.id_categoria, args.data, args.valor, args.descricao);
       case "zerarCategoriaDiaria": return await gastosDiariosService.addRegistroDiario(args.id_categoria, args.data, 0, "Zerado");
       case "adicionarParcela": return await parcelasService.addParcela(

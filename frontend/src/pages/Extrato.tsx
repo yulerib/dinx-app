@@ -6,6 +6,7 @@ import { Loader2, ArrowUpRight, Wallet, CreditCard, Calendar, PiggyBank, Trendin
 import { useMonth } from '../contexts/MonthContext';
 import { supabase } from '../lib/supabase';
 import { getParcelaCartaoInfo, parcelasService, getMesAnoAnteriorHelper } from '../services/parcelas';
+import { resolveCategoriasParaMes } from '../services/gastosDiarios';
 
 
 interface Movimento {
@@ -91,6 +92,7 @@ export function Extrato() {
         { data: dbGastosFixos },
         { data: dbRegGastosFixos },
         { data: dbCategoriasDiarias },
+        { data: dbCategoriasDiariasHist },
         { data: dbRegistrosDiarios },
         { data: dbComprasParceladas },
         { data: dbPagamentosFaturas },
@@ -103,6 +105,7 @@ export function Extrato() {
         supabase.from('gastos_fixos').select('*'),
         supabase.from('registros_gastos_fixos').select('*'),
         supabase.from('categorias_diarias').select('*'),
+        supabase.from('categorias_diarias_historico').select('*'),
         supabase.from('registros_diarios').select('*'),
         supabase.from('compras_parceladas').select('*'),
         supabase.from('pagamentos_faturas').select('*'),
@@ -115,7 +118,7 @@ export function Extrato() {
       const regEntradas = dbRegEntradas || [];
       const gastosFixos = dbGastosFixos || [];
       const regGastosFixos = dbRegGastosFixos || [];
-      const categoriasDiarias = dbCategoriasDiarias || [];
+      const categoriasDiarias = resolveCategoriasParaMes(dbCategoriasDiarias || [], dbCategoriasDiariasHist || [], mesAno);
       const registrosDiarios = dbRegistrosDiarios || [];
       const comprasParceladas = dbComprasParceladas || [];
       const pagamentosFaturas = dbPagamentosFaturas || [];

@@ -8,10 +8,10 @@ import { WarningTooltip } from '../components/ui/WarningTooltip';
 import { TransactionListItem } from '../components/ui/TransactionListItem';
 import { Plus, Check, Loader2, Zap, Trash2, ListPlus, Edit2, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { useMonth } from '../contexts/MonthContext';
-import { gastosDiariosService } from '../services/gastosDiarios';
+import { gastosDiariosService, resolveCategoriasParaMes } from '../services/gastosDiarios';
 import { chartsService } from '../services/charts';
 import type { ChartDataPoint } from '../services/charts';
-import type { CategoriaComRegistroDiario, RegistroDiario } from '../types/database.types';
+import type { CategoriaComRegistroDiario, CategoriaDiaria, CategoriaDiariaHistorico, RegistroDiario } from '../types/database.types';
 import { ResponsiveContainer, BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } from 'recharts';
 
 export function GastosDiarios() {
@@ -28,6 +28,8 @@ export function GastosDiarios() {
   const [activeTab, setActiveTab] = useState<'lancamentos' | 'extrato' | 'resumo' | 'graficos'>('lancamentos');
 
   const [categorias, setCategorias] = useState<CategoriaComRegistroDiario[]>([]);
+  const [allCategorias, setAllCategorias] = useState<CategoriaDiaria[]>([]);
+  const [allCategoriasHistorico, setAllCategoriasHistorico] = useState<CategoriaDiariaHistorico[]>([]);
   const [registrosMensais, setRegistrosMensais] = useState<RegistroDiario[]>([]);
   const [registrosPontuais, setRegistrosPontuais] = useState<RegistroDiario[]>([]);
   const [chartDataMensal, setChartDataMensal] = useState<ChartDataPoint[]>([]);
@@ -58,14 +60,17 @@ export function GastosDiarios() {
   const fetchData = async () => {
     try {
       setIsLoading(true);
-      const [cats, registrosMes, cData, allRegs, pontuaisDia] = await Promise.all([
+      const [cats, catsComHist, registrosMes, cData, allRegs, pontuaisDia] = await Promise.all([
         gastosDiariosService.fetchCategoriasComRegistroDia(dataIso),
+        gastosDiariosService.fetchCategoriasComHistorico(),
         gastosDiariosService.fetchRegistrosDoMes(mesAno),
         chartsService.getDashboardChartsData(currentMonth),
         gastosDiariosService.fetchRegistrosDoAno(year),
         gastosDiariosService.fetchRegistrosPontuaisDia(dataIso)
       ]);
       setCategorias(cats);
+      setAllCategorias(catsComHist.categorias);
+      setAllCategoriasHistorico(catsComHist.historico);
       setRegistrosMensais(registrosMes);
       setChartDataMensal(cData);
       setAllRegistrosAno(allRegs);
@@ -207,13 +212,14 @@ export function GastosDiarios() {
         lastDayToCheck = new Date(currentYear, mIdx + 1, 0).getDate(); // último dia do mês
       }
       
-      if (lastDayToCheck >= 1 && categorias.length > 0) {
+      const catsDoMesLoop = resolveCategoriasParaMes(allCategorias, allCategoriasHistorico, loopMesAno);
+      if (lastDayToCheck >= 1 && catsDoMesLoop.length > 0) {
         let loopMonthHasGap = false;
         
         for (let dia = 1; dia <= lastDayToCheck; dia++) {
           const dataIsoLoop = `${loopMesAno}-${String(dia).padStart(2, '0')}`;
           
-          for (let cat of categorias) {
+          for (let cat of catsDoMesLoop) {
             const hasRecord = allRegistrosAno.some(r => r.id_categoria === cat.id && r.data === dataIsoLoop);
             if (!hasRecord) {
               loopMonthHasGap = true;
@@ -256,9 +262,9 @@ export function GastosDiarios() {
     try {
       setIsSubmitting(true);
       if (catToEdit) {
-        await gastosDiariosService.updateCategoria(catToEdit.id, nomeCat, limiteCat);
+        await gastosDiariosService.updateCategoria(catToEdit.id, nomeCat, limiteCat, mesAno);
       } else {
-        await gastosDiariosService.addCategoria(nomeCat, limiteCat);
+        await gastosDiariosService.addCategoria(nomeCat, limiteCat, mesAno);
       }
       await fetchData();
       setIsCatModalOpen(false);
@@ -270,9 +276,9 @@ export function GastosDiarios() {
   };
 
   const handleDeleteCategoria = async (id: string) => {
-    if (!confirm('Tem certeza que deseja excluir esta categoria? Todo o histórico dela será apagado.')) return;
+    if (!confirm('Tem certeza que deseja excluir esta categoria a partir deste mês? Os meses anteriores serão preservados.')) return;
     try {
-      await gastosDiariosService.deleteCategoria(id);
+      await gastosDiariosService.deleteCategoria(id, mesAno);
       await fetchData();
     } catch (error: any) {
       alert('Erro ao excluir: ' + (error.message || JSON.stringify(error)));

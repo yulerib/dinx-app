@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
-import type { GastoFixo, RegistroGastoFixo, CategoriaDiaria, RegistroDiario, CompraParcelada, Configuracao } from '../types/database.types';
+import type { GastoFixo, RegistroGastoFixo, CategoriaDiaria, CategoriaDiariaHistorico, RegistroDiario, CompraParcelada, Configuracao } from '../types/database.types';
 import { getLocalYearMonth, isGastoFixoPago } from './gastosFixos';
+import { resolveCategoriasParaMes, resolveNomeCategoriaParaMes } from './gastosDiarios';
 
 export interface ChartDataPoint {
   mesAno: string;      // ex: "2026-05"
@@ -134,6 +135,7 @@ export const chartsService = {
       { data: fixos },
       { data: registrosFixos },
       { data: categoriasDiarias },
+      { data: categoriasDiariasHist },
       { data: registrosDiarios },
       { data: parcelas },
       { data: configs }
@@ -141,6 +143,7 @@ export const chartsService = {
       supabase.from('gastos_fixos').select('*'),
       supabase.from('registros_gastos_fixos').select('*').gte('mes_ano', `${currentYear}-01`),
       supabase.from('categorias_diarias').select('*'),
+      supabase.from('categorias_diarias_historico').select('*'),
       supabase.from('registros_diarios').select('*').gte('data', `${currentYear}-01-01`),
       supabase.from('compras_parceladas').select('*'),
       supabase.from('configuracoes').select('*')
@@ -149,6 +152,7 @@ export const chartsService = {
     const activeFixos = (fixos || []) as GastoFixo[];
     const regFixos = (registrosFixos || []) as RegistroGastoFixo[];
     const catsDiarias = (categoriasDiarias || []) as CategoriaDiaria[];
+    const histDiarias = (categoriasDiariasHist || []) as CategoriaDiariaHistorico[];
     const regDiarios = (registrosDiarios || []) as RegistroDiario[];
     const allParcelas = (parcelas || []) as CompraParcelada[];
     const limiteParcelas = (configs?.[0] as Configuracao)?.limite_mensal_parcelas || 0;
@@ -205,7 +209,8 @@ export const chartsService = {
         }
       });
 
-      const diariosProj = catsDiarias.reduce((sum, c) => sum + c.limite_mensal, 0);
+      const catsDoMes = resolveCategoriasParaMes(catsDiarias, histDiarias, month);
+      const diariosProj = catsDoMes.reduce((sum, c) => sum + c.limite_mensal, 0);
       let diariosExec = 0;
       if (!isFuture) {
         diariosExec = regDiarios
@@ -238,9 +243,10 @@ export const chartsService = {
       catsDiarias.forEach(c => {
         const regCat = regDiarios.filter(r => r.id_categoria === c.id && r.data.startsWith(month));
         const executadoCat = regCat.reduce((sum, r) => sum + r.valor_gasto, 0);
+        const catResolvida = catsDoMes.find(cm => cm.id === c.id);
         
         dataPoint[`cat_${c.id}_executado`] = isFuture ? 0 : executadoCat;
-        dataPoint[`cat_${c.id}_projetado`] = c.limite_mensal;
+        dataPoint[`cat_${c.id}_projetado`] = catResolvida ? catResolvida.limite_mensal : 0;
       });
 
       return dataPoint;
@@ -260,6 +266,7 @@ export const chartsService = {
       { data: dbGastosFixos },
       { data: dbRegGastosFixos },
       { data: dbCategoriasDiarias },
+      { data: dbCategoriasDiariasHist },
       { data: dbRegistrosDiarios },
       { data: dbComprasParceladas },
       { data: dbPagamentosFaturas },
@@ -272,6 +279,7 @@ export const chartsService = {
       supabase.from('gastos_fixos').select('*'),
       supabase.from('registros_gastos_fixos').select('*'),
       supabase.from('categorias_diarias').select('*'),
+      supabase.from('categorias_diarias_historico').select('*'),
       supabase.from('registros_diarios').select('*'),
       supabase.from('compras_parceladas').select('*'),
       supabase.from('pagamentos_faturas').select('*'),
@@ -485,7 +493,12 @@ export const chartsService = {
       return isCreated && isNotEnded && (f.ativo || (dbRegGastosFixos || []).some(r => r.id_gasto_fixo === f.id && r.mes_ano === currentMonthIso));
     });
 
-    const totalLimiteMensalCategorias = (dbCategoriasDiarias || []).reduce((sum, c) => sum + Number(c.limite_mensal), 0);
+    const catsVigentesNoMes = resolveCategoriasParaMes(
+      (dbCategoriasDiarias || []) as CategoriaDiaria[],
+      (dbCategoriasDiariasHist || []) as CategoriaDiariaHistorico[],
+      currentMonthIso
+    );
+    const totalLimiteMensalCategorias = catsVigentesNoMes.reduce((sum, c) => sum + Number(c.limite_mensal), 0);
 
 
 
@@ -825,6 +838,7 @@ export const chartsService = {
       { data: dbGastosFixos },
       { data: dbRegGastosFixos },
       { data: dbCategoriasDiarias },
+      { data: dbCategoriasDiariasHist },
       { data: dbRegistrosDiarios },
       { data: dbComprasParceladas },
       { data: dbPagamentosFaturas },
@@ -837,6 +851,7 @@ export const chartsService = {
       supabase.from('gastos_fixos').select('*'),
       supabase.from('registros_gastos_fixos').select('*'),
       supabase.from('categorias_diarias').select('*'),
+      supabase.from('categorias_diarias_historico').select('*'),
       supabase.from('registros_diarios').select('*'),
       supabase.from('compras_parceladas').select('*'),
       supabase.from('pagamentos_faturas').select('*'),
@@ -999,11 +1014,18 @@ export const chartsService = {
       const isNotEnded = !f.mes_ano_fim || f.mes_ano_fim >= currentMonthIso;
       return isCreated && isNotEnded && (f.ativo || (dbRegGastosFixos || []).some(r => r.id_gasto_fixo === f.id && r.mes_ano === currentMonthIso));
     });
-    const totalLimiteMensalCategorias = (dbCategoriasDiarias || []).reduce((sum, c) => sum + Number(c.limite_mensal), 0);
+    const catsVigentesNoMes = resolveCategoriasParaMes(
+      (dbCategoriasDiarias || []) as CategoriaDiaria[],
+      (dbCategoriasDiariasHist || []) as CategoriaDiariaHistorico[],
+      currentMonthIso
+    );
+    const totalLimiteMensalCategorias = catsVigentesNoMes.reduce((sum, c) => sum + Number(c.limite_mensal), 0);
 
     // Category name map
     const catNameMap = new Map<string, string>();
-    (dbCategoriasDiarias || []).forEach(c => catNameMap.set(c.id, c.nome));
+    ((dbCategoriasDiarias || []) as CategoriaDiaria[]).forEach(c => {
+      catNameMap.set(c.id, resolveNomeCategoriaParaMes(c, (dbCategoriasDiariasHist || []) as CategoriaDiariaHistorico[], currentMonthIso));
+    });
 
     // CC bill from previous month
     const mesAnoAnterior = getMesAnoAnterior(currentMonthIso);

@@ -30,6 +30,17 @@ export interface CategoriaDiaria {
   id: string;
   nome: string;
   limite_mensal: number;
+  mes_ano_inicio: string; // YYYY-MM
+  mes_ano_fim?: string | null; // YYYY-MM
+  created_at: string;
+}
+
+export interface CategoriaDiariaHistorico {
+  id: string;
+  id_categoria: string;
+  mes_ano_inicio: string; // YYYY-MM
+  nome: string;
+  limite_mensal: number;
   created_at: string;
 }
 

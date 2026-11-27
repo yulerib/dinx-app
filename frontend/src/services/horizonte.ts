@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { getLocalYearMonth, isGastoFixoPago } from './gastosFixos';
+import { resolveCategoriasParaMes, resolveNomeCategoriaParaMes } from './gastosDiarios';
 
 /* ==========================================================================
    HORIZONTE — Planilha dia a dia da conta corrente
@@ -151,6 +152,7 @@ export interface HzRaw {
   fixos: any[];
   regFixos: any[];
   categorias: any[];
+  categoriasHistorico: any[];
   diarios: any[];
   compras: any[];
   faturas: any[];
@@ -166,6 +168,7 @@ export async function fetchHorizonteRaw(): Promise<HzRaw> {
     supabase.from('gastos_fixos').select('*'),
     supabase.from('registros_gastos_fixos').select('*'),
     supabase.from('categorias_diarias').select('*'),
+    supabase.from('categorias_diarias_historico').select('*'),
     supabase.from('registros_diarios').select('*'),
     supabase.from('compras_parceladas').select('*'),
     supabase.from('pagamentos_faturas').select('*'),
@@ -173,9 +176,9 @@ export async function fetchHorizonteRaw(): Promise<HzRaw> {
     supabase.from('registros_movimentacoes_reserva').select('*'),
     supabase.from('salario').select('*')
   ]);
-  const [entradas, regEntradas, fixos, regFixos, categorias, diarios, compras, faturas, movsReserva, regsReserva, salarios] =
+  const [entradas, regEntradas, fixos, regFixos, categorias, categoriasHistorico, diarios, compras, faturas, movsReserva, regsReserva, salarios] =
     r.map(x => x.data || []);
-  return { entradas, regEntradas, fixos, regFixos, categorias, diarios, compras, faturas, movsReserva, regsReserva, salarios };
+  return { entradas, regEntradas, fixos, regFixos, categorias, categoriasHistorico, diarios, compras, faturas, movsReserva, regsReserva, salarios };
 }
 
 // --------------------------------------------------------------------------
@@ -438,9 +441,10 @@ function buildMonthBase(raw: HzRaw, mesAno: string): BaseCells {
   });
 
   // g) Gastos diários — reais por dia; dias futuros sem registro recebem o limite diário projetado
+  const catsVigentes = resolveCategoriasParaMes(raw.categorias, raw.categoriasHistorico || [], mesAno);
   const catNome = new Map<string, string>();
-  raw.categorias.forEach(c => catNome.set(c.id, c.nome));
-  const limiteMensal = raw.categorias.reduce((s, c) => s + Number(c.limite_mensal), 0);
+  raw.categorias.forEach(c => catNome.set(c.id, resolveNomeCategoriaParaMes(c, raw.categoriasHistorico || [], mesAno)));
+  const limiteMensal = catsVigentes.reduce((s, c) => s + Number(c.limite_mensal), 0);
   const limiteDiario = nDays > 0 ? limiteMensal / nDays : 0;
 
   for (let d = 1; d <= nDays; d++) {

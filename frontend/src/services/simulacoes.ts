@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { getLocalYearMonth, isGastoFixoPago } from './gastosFixos';
+import { resolveCategoriasParaMes, resolveNomeCategoriaParaMes } from './gastosDiarios';
 
 export type SimulationCategory = 'entrada' | 'fixo' | 'diario' | 'cartao';
 
@@ -237,6 +238,7 @@ export const simulacoesService = {
       { data: dbGastosFixos },
       { data: dbRegGastosFixos },
       { data: dbCategoriasDiarias },
+      { data: dbCategoriasDiariasHist },
       { data: dbRegistrosDiarios },
       { data: dbComprasParceladas },
       { data: dbPagamentosFaturas },
@@ -249,6 +251,7 @@ export const simulacoesService = {
       supabase.from('gastos_fixos').select('*'),
       supabase.from('registros_gastos_fixos').select('*'),
       supabase.from('categorias_diarias').select('*'),
+      supabase.from('categorias_diarias_historico').select('*'),
       supabase.from('registros_diarios').select('*'),
       supabase.from('compras_parceladas').select('*'),
       supabase.from('pagamentos_faturas').select('*'),
@@ -680,7 +683,9 @@ export const simulacoesService = {
 
     // g) Gastos Diários Reais
     const catNameMap = new Map<string, string>();
-    (dbCategoriasDiarias || []).forEach(c => catNameMap.set(c.id, c.nome));
+    (dbCategoriasDiarias || []).forEach(c => {
+      catNameMap.set(c.id, resolveNomeCategoriaParaMes(c, dbCategoriasDiariasHist || [], currentMonthIso));
+    });
 
     const gastosDiariosPorDia: { [dia: number]: { descricao: string; valor: number }[] } = {};
     for (let d = 1; d <= daysInMonth; d++) {
@@ -697,7 +702,8 @@ export const simulacoesService = {
       }
     }
 
-    const totalLimiteMensalCategorias = (dbCategoriasDiarias || []).reduce((sum, c) => sum + Number(c.limite_mensal), 0);
+    const catsVigentes = resolveCategoriasParaMes(dbCategoriasDiarias || [], dbCategoriasDiariasHist || [], currentMonthIso);
+    const totalLimiteMensalCategorias = catsVigentes.reduce((sum, c) => sum + Number(c.limite_mensal), 0);
     const limiteDiarioPadrao = daysInMonth > 0 ? Number((totalLimiteMensalCategorias / daysInMonth).toFixed(2)) : 0;
 
     return {
