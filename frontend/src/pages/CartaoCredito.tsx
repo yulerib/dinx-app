@@ -74,9 +74,9 @@ export function CartaoCredito() {
     try {
       setIsLoading(true);
       
-      // 1. Configurações
-      const config = await parcelasService.fetchConfiguracao();
-      if (config) setLimiteMensal(config.limite_mensal_parcelas);
+      // 1. Limite vigente para o mês selecionado
+      const limiteDoMes = await parcelasService.fetchLimiteParcelasNoMes(mesAno);
+      setLimiteMensal(limiteDoMes);
 
       // 2. Compras / Parcelas
       const compras = await parcelasService.fetchTodasParcelas();
@@ -181,8 +181,9 @@ export function CartaoCredito() {
     e.preventDefault();
     try {
       setIsSubmitting(true);
-      await parcelasService.updateLimiteParcelas(tempLimite);
+      await parcelasService.updateLimiteParcelas(tempLimite, mesAno);
       setLimiteMensal(tempLimite);
+      await fetchData();
       setIsConfigModalOpen(false);
     } catch (error: any) {
       alert('Erro ao salvar limite: ' + (error.message || JSON.stringify(error)));

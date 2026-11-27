@@ -1,7 +1,8 @@
 import { supabase } from '../lib/supabase';
-import type { GastoFixo, RegistroGastoFixo, CategoriaDiaria, CategoriaDiariaHistorico, RegistroDiario, CompraParcelada, Configuracao } from '../types/database.types';
+import type { GastoFixo, RegistroGastoFixo, CategoriaDiaria, CategoriaDiariaHistorico, RegistroDiario, CompraParcelada, Configuracao, LimiteParcelasHistorico } from '../types/database.types';
 import { getLocalYearMonth, isGastoFixoPago } from './gastosFixos';
 import { resolveCategoriasParaMes, resolveNomeCategoriaParaMes } from './gastosDiarios';
+import { resolveLimiteParcelasParaMes } from './parcelas';
 
 export interface ChartDataPoint {
   mesAno: string;      // ex: "2026-05"
@@ -138,7 +139,8 @@ export const chartsService = {
       { data: categoriasDiariasHist },
       { data: registrosDiarios },
       { data: parcelas },
-      { data: configs }
+      { data: configs },
+      { data: limiteParcelasHist }
     ] = await Promise.all([
       supabase.from('gastos_fixos').select('*'),
       supabase.from('registros_gastos_fixos').select('*').gte('mes_ano', `${currentYear}-01`),
@@ -146,7 +148,8 @@ export const chartsService = {
       supabase.from('categorias_diarias_historico').select('*'),
       supabase.from('registros_diarios').select('*').gte('data', `${currentYear}-01-01`),
       supabase.from('compras_parceladas').select('*'),
-      supabase.from('configuracoes').select('*')
+      supabase.from('configuracoes').select('*'),
+      supabase.from('limite_parcelas_historico').select('*')
     ]);
 
     const activeFixos = (fixos || []) as GastoFixo[];
@@ -155,7 +158,8 @@ export const chartsService = {
     const histDiarias = (categoriasDiariasHist || []) as CategoriaDiariaHistorico[];
     const regDiarios = (registrosDiarios || []) as RegistroDiario[];
     const allParcelas = (parcelas || []) as CompraParcelada[];
-    const limiteParcelas = (configs?.[0] as Configuracao)?.limite_mensal_parcelas || 0;
+    const limiteParcelasFallback = (configs?.[0] as Configuracao)?.limite_mensal_parcelas || 0;
+    const histLimiteParcelas = (limiteParcelasHist || []) as LimiteParcelasHistorico[];
 
     let maxMesAno = addMonths(currentMesAno, 6);
 
@@ -218,7 +222,7 @@ export const chartsService = {
           .reduce((sum, r) => sum + r.valor_gasto, 0);
       }
 
-      const parcelasProj = limiteParcelas;
+      const parcelasProj = resolveLimiteParcelasParaMes(histLimiteParcelas, month, limiteParcelasFallback);
       const ativas = allParcelas.filter(p => {
         return getParcelaAtual(p.mes_ano_inicio, month, p.num_parcelas, p.recorrente, p.mes_ano_fim) !== null;
       });

@@ -64,7 +64,13 @@ A fonte da verdade será o **Supabase**.
 - `mes_ano_inicio` (String): Formato YYYY-MM.
 
 **Tabela: `Configuracoes`**
-- `limite_mensal_parcelas` (Number): Limite global estipulado pelo usuário para comprometer com parcelas por mês.
+- `limite_mensal_parcelas` (Number): Limite global mais recente estipulado pelo usuário para comprometer com parcelas por mês.
+
+**Tabela: `Limite_Parcelas_Historico`**
+- `id` (UUID)
+- `mes_ano_inicio` (String): Formato YYYY-MM. Mês a partir do qual o limite passa a valer.
+- `limite_mensal` (Number): Valor do limite mensal de cartão de crédito a partir de `mes_ano_inicio`.
+- *Regra*: Alterações no limite do cartão de crédito valem apenas do mês em que foram executadas para frente, preservando o limite dos meses anteriores.
 
 **Tabela: `Entradas`**
 - `id` (UUID)

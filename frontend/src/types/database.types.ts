@@ -87,6 +87,13 @@ export interface Configuracao {
   updated_at: string;
 }
 
+export interface LimiteParcelasHistorico {
+  id: string;
+  mes_ano_inicio: string; // YYYY-MM
+  limite_mensal: number;
+  created_at: string;
+}
+
 // --- Entradas / Receitas ---
 
 export interface Entrada {

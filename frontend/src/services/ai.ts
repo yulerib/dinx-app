@@ -392,7 +392,7 @@ export async function executeAiTool(name: string, args: any) {
       ); return { success: true };
       case "cancelarAssinaturaCartao": await parcelasService.cancelarAssinatura(args.id, args.a_partir_de_mes_ano); return { success: true };
       case "apagarParcela": await parcelasService.deleteParcela(args.id, args.a_partir_de_mes_ano || defaultMesAno); return { success: true };
-      case "atualizarLimiteParcelas": await parcelasService.updateLimiteParcelas(args.novo_limite); return { success: true };
+      case "atualizarLimiteParcelas": await parcelasService.updateLimiteParcelas(args.novo_limite, args.a_partir_de_mes_ano || defaultMesAno); return { success: true };
       case "consultarHistoricoDiario": {
         // Busca os últimos 12 meses de registros
         const results: any[] = [];
@@ -507,6 +507,7 @@ export async function sendMessageWithFallback(
 export async function getCurrentContextSnapshot(mesAno: string, dataIso: string) {
   const fixos = await gastosFixosService.fetchGastosMensais(mesAno);
   const config = await parcelasService.fetchConfiguracao();
+  const limiteParcelasMes = await parcelasService.fetchLimiteParcelasNoMes(mesAno);
   const cats = await gastosDiariosService.fetchCategoriasComRegistroDia(dataIso);
   const parcelas = await parcelasService.fetchTodasParcelas();
   const registrosMes = await gastosDiariosService.fetchRegistrosDoMes(mesAno);
@@ -536,7 +537,7 @@ export async function getCurrentContextSnapshot(mesAno: string, dataIso: string)
       ja_pago_neste_mes: isGastoFixoPago(f.registro_atual),
       valor_pago: isGastoFixoPago(f.registro_atual) ? (f.registro_atual?.valor_real ?? 0) : 0
     })),
-    configuracao_global: config,
+    configuracao_global: config ? { ...config, limite_mensal_parcelas: limiteParcelasMes } : { limite_mensal_parcelas: limiteParcelasMes },
     compras_parceladas: parcelas,
     entradas_do_mes: entradas.map((e: any) => ({
       id: e.id,

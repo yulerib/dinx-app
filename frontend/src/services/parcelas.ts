@@ -1,5 +1,23 @@
 import { supabase } from '../lib/supabase';
-import type { CompraParcelada, Configuracao, PagamentoFatura, CategoriaCartao } from '../types/database.types';
+import type { CompraParcelada, Configuracao, LimiteParcelasHistorico, PagamentoFatura, CategoriaCartao } from '../types/database.types';
+
+function getCurrentYearMonth(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function resolveLimiteParcelasParaMes(
+  historico: LimiteParcelasHistorico[],
+  mesAno: string,
+  fallbackLimite: number = 0
+): number {
+  const versao = historico
+    .filter(h => h.mes_ano_inicio <= mesAno)
+    .sort((a, b) => b.mes_ano_inicio.localeCompare(a.mes_ano_inicio))[0];
+
+  if (versao) return Number(versao.limite_mensal);
+  return Number(fallbackLimite) || 0;
+}
 
 // Helper para calcular data anterior (YYYY-MM)
 export const getMesAnoAnteriorHelper = (mesAnoStr: string): string => {
@@ -89,9 +107,60 @@ export const parcelasService = {
     return data || null;
   },
 
-  async updateLimiteParcelas(limite: number): Promise<void> {
-    // Busca o ID atual
-    const config = await this.fetchConfiguracao();
+  async fetchHistoricoLimiteParcelas(): Promise<LimiteParcelasHistorico[]> {
+    const { data, error } = await supabase
+      .from('limite_parcelas_historico')
+      .select('*')
+      .order('mes_ano_inicio', { ascending: true });
+
+    if (error) throw error;
+    return (data || []) as LimiteParcelasHistorico[];
+  },
+
+  async fetchLimiteParcelasNoMes(mesAno: string): Promise<number> {
+    const [historico, config] = await Promise.all([
+      this.fetchHistoricoLimiteParcelas(),
+      this.fetchConfiguracao()
+    ]);
+    return resolveLimiteParcelasParaMes(historico, mesAno, config?.limite_mensal_parcelas || 0);
+  },
+
+  async updateLimiteParcelas(limite: number, aPartirDeMesAno?: string): Promise<void> {
+    const mesRef = aPartirDeMesAno || getCurrentYearMonth();
+    const [config, historico] = await Promise.all([
+      this.fetchConfiguracao(),
+      this.fetchHistoricoLimiteParcelas()
+    ]);
+
+    // Garante que o valor anterior fique preservado para meses anteriores a mesRef
+    const hasEntryBefore = historico.some(h => h.mes_ano_inicio < mesRef);
+    if (!hasEntryBefore && config && config.limite_mensal_parcelas !== undefined) {
+      const { error: errSeed } = await supabase
+        .from('limite_parcelas_historico')
+        .upsert(
+          [{ mes_ano_inicio: '2000-01', limite_mensal: Number(config.limite_mensal_parcelas) }],
+          { onConflict: 'mes_ano_inicio' }
+        );
+      if (errSeed) throw errSeed;
+    }
+
+    // Remove eventuais alterações futuras para que a edição passe a valer de mesRef para frente
+    const { error: errDelFuture } = await supabase
+      .from('limite_parcelas_historico')
+      .delete()
+      .gt('mes_ano_inicio', mesRef);
+    if (errDelFuture) throw errDelFuture;
+
+    // Registra/atualiza a versão vigente a partir de mesRef
+    const { error: errUpsert } = await supabase
+      .from('limite_parcelas_historico')
+      .upsert(
+        [{ mes_ano_inicio: mesRef, limite_mensal: limite }],
+        { onConflict: 'mes_ano_inicio' }
+      );
+    if (errUpsert) throw errUpsert;
+
+    // Mantém a tabela configuracoes sincronizada com o limite mais recente
     if (config) {
       const { error } = await supabase
         .from('configuracoes')
@@ -99,7 +168,6 @@ export const parcelasService = {
         .eq('id', config.id);
       if (error) throw error;
     } else {
-      // Cria se não existir (fallback)
       const { error } = await supabase
         .from('configuracoes')
         .insert([{ limite_mensal_parcelas: limite }]);

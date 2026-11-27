@@ -182,11 +182,11 @@ export function Dashboard() {
       setDiariosNaoInformados(dNaoInf);
 
       // 4. Cartão de Crédito / Parcelas
-      const [config, parcelas] = await Promise.all([
-        parcelasService.fetchConfiguracao(),
+      const [limiteParcelasMes, parcelas] = await Promise.all([
+        parcelasService.fetchLimiteParcelasNoMes(mesAno),
         parcelasService.fetchTodasParcelas()
       ]);
-      setParcelasPrevisto(config?.limite_mensal_parcelas || 0);
+      setParcelasPrevisto(limiteParcelasMes);
 
       // Fatura do Mês Atual
       const ativas = parcelas.filter(c => getParcelaCartaoInfo(c, mesAno).ativa);
